@@ -97,15 +97,30 @@ export function addDaysISO(value: string, days: number): string {
   return toISODate(date);
 }
 
-/** Human-readable date label, e.g. "Sun, 4 Oct". */
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/**
+ * Human-readable date label, e.g. "Sun, 4 Oct". Built from fixed tables so
+ * server and browser always render the same text (no locale mismatch).
+ */
 export function formatDateLabel(value: string): string {
   const date = parseISODate(value);
   if (date === null) return value;
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return `${WEEKDAY_SHORT[date.getDay()]}, ${date.getDate()} ${MONTH_SHORT[date.getMonth()]}`;
 }
 
 /** Day-of-week offsets for the week containing `value`, as "YYYY-MM-DD". */

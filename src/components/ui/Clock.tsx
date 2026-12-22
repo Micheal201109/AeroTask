@@ -27,7 +27,10 @@ function formatClockTime(
  * Current local date + time, ticking every second. The stored value is
  * always 24-hour data; this only changes how it is displayed.
  * Rendered after mount to avoid SSR mismatches; uses the browser's local
- * timezone only (nothing hard-coded).
+ * timezone only (nothing hard-coded). On narrow phones the full date
+ * line hides (the time stays) so the header never wraps awkwardly; the
+ * complete date + time remains available to assistive tech via
+ * aria-label, and the machine-readable value via dateTime.
  */
 export function Clock() {
   const { settings } = useWorkspace();
@@ -57,11 +60,23 @@ export function Clock() {
     : "";
 
   return (
-    <div className="text-right">
-      <p className="text-sm text-slate-300">{dateLabel || "\u00A0"}</p>
-      <p className="font-mono text-lg font-medium tabular-nums text-sky-300/90">
+    <time
+      dateTime={now?.toISOString()}
+      aria-label={now ? `${dateLabel}, ${timeLabel}` : undefined}
+      className="shrink-0 text-right"
+    >
+      <span
+        aria-hidden="true"
+        className="hidden text-xs text-slate-400 min-[480px]:block sm:text-sm"
+      >
+        {dateLabel || "\u00A0"}
+      </span>
+      <span
+        aria-hidden="true"
+        className="block font-mono text-base font-medium tabular-nums text-sky-300/90 sm:text-lg"
+      >
         {timeLabel || "\u00A0"}
-      </p>
-    </div>
+      </span>
+    </time>
   );
 }

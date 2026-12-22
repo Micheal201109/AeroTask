@@ -114,8 +114,9 @@ function isActive(pathname: string, href: string): boolean {
 
 /**
  * Left sidebar navigation (desktop, when Settings → Navigation picks
- * "Left sidebar"). Icon-only with accessible labels; hidden below lg so
- * smaller screens fall back to the top bar / bottom bar.
+ * "Left sidebar"). Icon rail with a label tooltip on hover/focus and an
+ * active edge bar; hidden below lg so smaller screens fall back to the
+ * top bar / bottom bar. Every target is at least 44px.
  */
 export function SidebarNav() {
   const pathname = usePathname();
@@ -124,7 +125,7 @@ export function SidebarNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-y-0 left-0 z-30 hidden w-16 flex-col items-center gap-1 border-r border-white/10 bg-slate-950/70 py-4 backdrop-blur-sm lg:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-16 flex-col items-center gap-1 border-r border-white/10 bg-slate-950/70 py-4 backdrop-blur-md lg:flex"
     >
       {modules.map((item) => {
         const active = isActive(pathname, item.href);
@@ -133,14 +134,26 @@ export function SidebarNav() {
             key={item.id}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            title={item.label}
-            className={`rounded-lg p-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+            aria-label={item.label}
+            className={`group relative grid min-h-11 min-w-11 place-items-center rounded-xl transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
               active
                 ? "bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/40"
-                : "text-slate-400 hover:bg-white/5 hover:text-slate-200"
+                : "text-slate-400 hover:bg-white/5 hover:text-slate-100"
             }`}
           >
+            {active && (
+              <span
+                aria-hidden="true"
+                className="absolute -left-[13px] h-6 w-1 rounded-r-full bg-sky-400"
+              />
+            )}
             {item.icon}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-full ml-3 whitespace-nowrap rounded-lg border border-white/10 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              {item.label}
+            </span>
             <span className="sr-only">{item.label}</span>
           </Link>
         );
@@ -152,7 +165,9 @@ export function SidebarNav() {
 /**
  * Bottom navigation for phones and small tablets (always shown below md,
  * regardless of the desktop position setting — spec §12 prefers bottom
- * navigation on mobile). Icon-only so seven modules fit comfortably.
+ * navigation on mobile). Icon + visible label (never icon-only mystery
+ * meat), a sliding pill marks the active module, targets are ≥48px
+ * tall, and the bar respects the safe-area inset.
  */
 export function BottomNav() {
   const pathname = usePathname();
@@ -161,29 +176,32 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-slate-950/85 backdrop-blur-sm md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-slate-950/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
       <ul className="mx-auto flex max-w-lg items-stretch justify-around">
         {modules.map((item) => {
           const active = isActive(pathname, item.href);
           return (
-            <li key={item.id} className="flex-1">
+            <li key={item.id} className="min-w-0 flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                title={item.label}
-                className={`flex flex-col items-center gap-0.5 px-1 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
-                  active ? "text-sky-300" : "text-slate-400 hover:text-slate-200"
+                className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 px-1 py-1.5 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/70 ${
+                  active ? "text-sky-300" : "text-slate-400 hover:text-slate-100"
                 }`}
               >
-                {item.icon}
-                <span className="sr-only">{item.label}</span>
                 <span
                   aria-hidden="true"
-                  className={`h-1 w-1 rounded-full ${
-                    active ? "bg-sky-400" : "bg-transparent"
+                  className={`absolute top-0 h-0.5 rounded-full bg-sky-400 transition-all duration-300 ${
+                    active ? "w-8 opacity-100" : "w-0 opacity-0"
                   }`}
                 />
+                <span className="shrink-0 [&_svg]:h-[22px] [&_svg]:w-[22px]">
+                  {item.icon}
+                </span>
+                <span className="max-w-full truncate text-[10px] font-medium leading-tight">
+                  {item.label}
+                </span>
               </Link>
             </li>
           );

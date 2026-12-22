@@ -1,19 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import type { TaskDialogState, TaskDraft } from "@/types";
 import { toTimeValue, formatDateLabel, todayISO, validateTimeBlock } from "@/lib/time";
 
 const inputClass =
-  "mt-1 w-full rounded-md border border-white/10 bg-slate-950/70 px-2.5 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/25";
+  "mt-1 min-h-11 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-base text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/25 sm:text-sm";
 const labelClass =
-  "block text-[10px] font-medium uppercase tracking-wide text-slate-500";
+  "block text-[11px] font-medium uppercase tracking-wide text-slate-400";
 
 /**
  * The app's single task editor. Opened from the task list, the daily
  * timeline, and the weekly timetable via `openTaskDialog()` — always the
  * same form, always editing the same IndexedDB record.
+ *
+ * Presentation: a bottom sheet on phones (thumb-reachable, slides up)
+ * and a centred card from sm up. Accessibility: body scroll is locked
+ * while open, Tab is trapped inside the panel, Esc closes, focus
+ * returns to whatever opened the dialog, and Ctrl/Cmd+Enter saves.
  */
 export function TaskDialog({ request }: { request: TaskDialogState }) {
   const {
@@ -50,6 +55,7 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
   // Optional two-step delete (Settings → Tasks → Confirm before deleting).
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   // Read-only focus history for the task being edited (Phase 2):
   // real sessions logged against this task, newest first.
@@ -61,12 +67,21 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
   );
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     titleRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") closeTaskDialog();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
   }, [closeTaskDialog]);
 
   const save = async () => {
@@ -118,18 +133,45 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
     closeTaskDialog();
   };
 
+  /** Trap Tab inside the panel; Ctrl/Cmd+Enter saves from any field. */
+  const onPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      void save();
+      return;
+    }
+    if (event.key !== "Tab" || panelRef.current === null) return;
+    const focusable = Array.from(
+      panelRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div
-      className="fixed inset-0 z-40 grid place-items-center bg-slate-950/75 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/75 backdrop-blur-[2px] sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closeTaskDialog();
       }}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-dialog-title"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-slate-900 p-5 shadow-2xl shadow-black/50"
+        onKeyDown={onPanelKeyDown}
+        className="aero-dialog-panel max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-white/10 bg-slate-900 px-5 pb-[env(safe-area-inset-bottom)] pt-4 shadow-2xl shadow-black/50 sm:rounded-2xl sm:py-5"
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2
@@ -142,11 +184,11 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
             type="button"
             onClick={closeTaskDialog}
             aria-label="Close task editor"
-            className="rounded-md p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
           >
             <svg
               viewBox="0 0 24 24"
-              className="h-4 w-4"
+              className="h-5 w-5"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -262,21 +304,21 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
           </div>
 
           {/* Schedule */}
-          <div className="rounded-lg border border-white/10 bg-slate-950/40 p-3">
-            <label className="flex cursor-pointer items-center gap-2">
+          <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={scheduled}
                 onChange={(event) => setScheduled(event.target.checked)}
-                className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                className="h-5 w-5 shrink-0 rounded border-slate-600 bg-slate-950 accent-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
               />
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Scheduled time
               </span>
             </label>
 
             {scheduled && (
-              <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="aero-enter mt-1 grid grid-cols-3 gap-2">
                 <div className="col-span-3 sm:col-span-1">
                   <label htmlFor="task-dialog-date" className={labelClass}>
                     Date
@@ -320,26 +362,26 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
           </div>
 
           {/* Completion */}
-          <label className="flex cursor-pointer items-center gap-2">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2">
             <input
               type="checkbox"
               checked={completed}
               onChange={(event) => setCompleted(event.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              className="h-5 w-5 shrink-0 rounded border-slate-600 bg-slate-950 accent-sky-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
             />
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Completed
             </span>
           </label>
 
           {/* Focus session history — read-only, real recorded sessions */}
           {editingTask && (
-            <div className="rounded-lg border border-white/10 bg-slate-950/40 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
                 Focus sessions
               </p>
               {taskSessions.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-400">
                   No focus sessions recorded for this task yet.
                 </p>
               ) : (
@@ -370,19 +412,24 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
         </div>
 
         {error && (
-          <p role="alert" className="mt-3 text-xs text-rose-300">
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+          >
             {error}
           </p>
         )}
 
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-white/10 pt-4">
+        {/* Sticky footer: primary actions stay thumb-reachable while the
+            long form scrolls underneath them. */}
+        <div className="sticky bottom-0 -mx-5 mt-5 flex items-center justify-between gap-2 border-t border-white/10 bg-slate-900/95 px-5 py-3 backdrop-blur">
           <div>
             {editingTask !== null && (
               <button
                 type="button"
                 onClick={() => void remove()}
                 disabled={saving}
-                className="rounded-md border border-white/10 px-3 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 disabled:cursor-not-allowed disabled:opacity-40"
+                className="min-h-11 rounded-lg border border-white/10 px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {confirmingDelete ? "Click again to delete" : "Delete"}
               </button>
@@ -392,7 +439,7 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
             <button
               type="button"
               onClick={closeTaskDialog}
-              className="rounded-md border border-white/10 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+              className="min-h-11 rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
             >
               Cancel
             </button>
@@ -400,9 +447,12 @@ export function TaskDialog({ request }: { request: TaskDialogState }) {
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className="rounded-md bg-sky-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-11 rounded-lg bg-sky-500 px-5 py-2 text-xs font-semibold text-white shadow-md shadow-sky-500/20 transition hover:bg-sky-400 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Save
+              {saving ? "Saving…" : "Save"}
+              <span className="ml-2 hidden text-[10px] font-normal opacity-75 lg:inline">
+                ⌃↵
+              </span>
             </button>
           </div>
         </div>
